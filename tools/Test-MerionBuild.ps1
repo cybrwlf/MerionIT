@@ -13,7 +13,7 @@
     WARN = worth a look, not a blocker (pending reboot, open reminder lines, odd state).
 
     Checks: name, setup markers, secrets file gone, Office (en-us only), BGInfo, apps from
-    Install-Apps.ps1, Dell (DCU working, Optimizer / SupportAssist gone), Windows Update policy,
+    Install-Apps.ps1, Acrobat Pro installer staged (or paid Acrobat installed), Dell (DCU working, Optimizer / SupportAssist gone), Windows Update policy,
     Kaseya agent health, pending reboot, open lines in Manual-Steps-Reminder.txt.
 
 .NOTES
@@ -23,7 +23,7 @@
     Ends with: RESULT|<host>|pass=N|warn=N|fail=N|failed=<names>|v=<version>
 #>
 
-$ScriptVersion = '2026-11-04.1'
+$ScriptVersion = '2026-12-03.1'
 function Say($m) { Write-Output $m }
 
 $MerionITRoot = 'C:\MerionIT'
@@ -102,8 +102,14 @@ if ($bginfo -and $bginfoBat) {
 }
 
 # --- Apps (setup\Install-Apps.ps1 list: winget or Scoop, so either counts) ---
+# Acrobat mode, same rule as Get-AcrobatMode in setup\Install-Apps.ps1: SCAPackageLevel 1 = Reader,
+# 2 or more = paid Acrobat (Pro/Standard). The Uninstall name is the same for both.
+$acroKey = Get-ItemProperty 'HKLM:\SOFTWARE\Adobe\Adobe Acrobat\DC\Installer' -ErrorAction SilentlyContinue
+$acroLevel = 0
+[void][int]::TryParse([string]$acroKey.SCAPackageLevel, [ref]$acroLevel)
+$acroMode = if (-not $acroKey -or -not $acroKey.Path -or -not (Test-Path -LiteralPath $acroKey.Path)) { 'None' } elseif ($acroLevel -ge 2) { 'Paid' } else { 'Reader' }
 $apps = [ordered]@{
-    'Adobe Acrobat Reader' = { Test-Installed '^Adobe Acrobat' }
+    'Adobe Acrobat Reader' = { $acroMode -ne 'None' }
     'Google Chrome'        = { (Test-Installed '^Google Chrome$') -or (Test-Scoop 'googlechrome') }
     '7-Zip'                = { (Test-Installed '^7-Zip') -or (Test-Scoop '7zip') }
     'Microsoft Teams'      = { [bool](Get-AppxPackage -AllUsers -Name 'MSTeams' -ErrorAction SilentlyContinue) }
@@ -114,6 +120,14 @@ if ($missingApps) {
     Add-Result 'apps' 'FAIL' "missing: $($missingApps -join ', ') - run setup\Install-Apps.ps1"
 } else {
     Add-Result 'apps' 'PASS' "all $($apps.Count) present"
+}
+$acroSetup = 'C:\MerionIT\Installers\AcrobatPro\Adobe Acrobat\setup.exe'
+if ($acroMode -eq 'Paid') {
+    Add-Result 'acrobat-pro' 'PASS' "paid Acrobat installed (SCAPackageLevel $acroLevel), no staged installer needed"
+} elseif (Test-Path -LiteralPath $acroSetup) {
+    Add-Result 'acrobat-pro' 'PASS' "Reader installed, Pro installer staged at $acroSetup"
+} else {
+    Add-Result 'acrobat-pro' 'WARN' "Pro installer not staged at $acroSetup - run setup\Install-Apps.ps1 again (needs internet, ~1.6 GB)"
 }
 
 # --- Dell ---

@@ -27,6 +27,15 @@ failure is actually diagnosable from the log afterward instead of a bare "failed
 
 Zoom and Logitech Unifying are intentionally not included - both retired/no-longer-needed for Merion.
 
+Adobe Acrobat (2026-12-03): Reader is the default for everyone. If paid Acrobat (Pro/Standard) is
+already installed, nothing Adobe is touched. Otherwise Reader is installed/updated as usual AND the full
+Acrobat installer is downloaded (~1.6 GB) and unpacked to C:\MerionIT\Installers\AcrobatPro, so a Pro
+user can be set up later without a download: run "Adobe Acrobat\setup.exe" from there, then sign in to
+Acrobat as them. Reader's own in-app "Upgrade now" to Pro fails even when run as admin (MRQ3049-LT601,
+2026-12-03), so the staged installer is the supported path. It is only staged, never installed: the
+full installer runs as a trial until a licensed user signs in. A failed download is a warning, not a
+build failure - run this script again later.
+
 -SkipInstall: touch nothing. No installs, no updates, no Scoop bootstrap, no winget. For slow internet;
 run the script again later without it.
 -AllowHashMismatch: if winget refuses an install with "Installer hash does not match", retry that one
@@ -223,21 +232,70 @@ function Sync-AdvancedIPScannerToAppsDir {
     Write-Host "Copied Advanced IP Scanner to $dest for standalone use."
 }
 
-function Test-AdobeAcrobatConflict {
+$AcrobatProUrl   = 'https://trials.adobe.com/AdobeProducts/APRO/Acrobat_HelpX/win32/Acrobat_DC_Web_x64_WWMUI.zip'
+$AcrobatProStage = 'C:\MerionIT\Installers\AcrobatPro'
+$AcrobatProSetup = Join-Path $AcrobatProStage 'Adobe Acrobat\setup.exe'
+
+function Get-AcrobatMode {
     <#
-    Adobe's Reader installer refuses to run at all if full Adobe Acrobat is already installed
-    (a real, deliberate Adobe product conflict, not a bug) - confirmed via the installer's own
-    log during testing: "The Installer requires that you uninstall Adobe Acrobat (64-bit) before
-    continuing this installation, in order to avoid application conflict." Acrobat already
-    covers everything Reader does, so this is correctly a skip, not a failure.
+    Returns 'Paid' (Acrobat Pro/Standard), 'Reader' or 'None'.
+    The Uninstall list can't tell them apart: Reader from winget and full Acrobat both show as
+    "Adobe Acrobat (64-bit)" (Adobe ships one app now). The old name-based check therefore treated
+    every Reader machine as full Acrobat on a re-run (MRM8075-LT101's InstallLog, 2026-10-09).
+    SCAPackageLevel in the installer key does tell them apart: 1 on Reader (MRM8075-LT101), 3 on Pro
+    (MRQ3049-LT601), both checked 2026-12-03. 2 is assumed to be Standard (never seen); anything
+    above 1 is paid either way.
     #>
-    $uninstallKeys = @(
-        "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
-        "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
-    )
-    $found = Get-ItemProperty -Path $uninstallKeys -ErrorAction SilentlyContinue |
-        Where-Object { $_.DisplayName -like "Adobe Acrobat*" -and $_.DisplayName -notlike "*Reader*" }
-    return [bool]$found
+    $k = Get-ItemProperty 'HKLM:\SOFTWARE\Adobe\Adobe Acrobat\DC\Installer' -ErrorAction SilentlyContinue
+    if (-not $k -or -not $k.Path -or -not (Test-Path -LiteralPath $k.Path)) { return 'None' }
+    $level = 0
+    [void][int]::TryParse([string]$k.SCAPackageLevel, [ref]$level)
+    if ($level -ge 2) { return 'Paid' }
+    return 'Reader'
+}
+
+function Save-AcrobatProInstaller {
+    <#
+    Downloads the full Acrobat installer (the same zip Adobe's 64-bit download page gives you) and
+    unpacks it to $AcrobatProStage. Unpacks into a temp folder first and only moves it into place once
+    setup.exe is there and signed by Adobe, so a half-finished run never looks staged. The zip is
+    deleted afterwards. Returns Ok + Detail; never throws.
+    #>
+    if (Test-Path -LiteralPath $AcrobatProSetup) {
+        return [pscustomobject]@{ Ok = $true; Detail = "already staged at $AcrobatProSetup" }
+    }
+    $freeGB = [math]::Round((Get-PSDrive C).Free / 1GB, 1)
+    if ($freeGB -lt 5) {
+        return [pscustomobject]@{ Ok = $false; Detail = "only $freeGB GB free on C: (needs 5 GB to download and unpack) - not staged" }
+    }
+    $zip = Join-Path $AcrobatProStage 'download.zip'
+    $tmp = Join-Path $AcrobatProStage 'unpacking'
+    try {
+        New-Item -ItemType Directory -Path $AcrobatProStage -Force | Out-Null
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }
+        Write-Host "Downloading the full Adobe Acrobat installer (~1.6 GB) to $AcrobatProStage for a future Pro user..."
+        $out = & curl.exe -L --fail --silent --show-error --retry 3 --retry-delay 10 -o $zip $AcrobatProUrl 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "download failed (curl exit $LASTEXITCODE): $out - Adobe may have moved the file; the current link is on https://helpx.adobe.com/acrobat/kb/download-64-bit-installer.html" }
+        New-Item -ItemType Directory -Path $tmp -Force | Out-Null
+        $out = & tar.exe -xf $zip -C $tmp 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { throw "unzip failed (tar exit $LASTEXITCODE): $out" }
+        $setup = Join-Path $tmp 'Adobe Acrobat\setup.exe'
+        if (-not (Test-Path -LiteralPath $setup)) { throw "no 'Adobe Acrobat\setup.exe' in the zip - Adobe changed the package layout" }
+        $sig = Get-AuthenticodeSignature -FilePath $setup
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Adobe Inc\.') {
+            throw "setup.exe signature check failed (status $($sig.Status), signer '$($sig.SignerCertificate.Subject)')"
+        }
+        # A leftover 'Adobe Acrobat' folder without setup.exe (manual copy, old attempt) would make
+        # Move-Item nest the new one inside it.
+        $final = Join-Path $AcrobatProStage 'Adobe Acrobat'
+        if (Test-Path -LiteralPath $final) { Remove-Item -LiteralPath $final -Recurse -Force }
+        Move-Item -LiteralPath (Join-Path $tmp 'Adobe Acrobat') -Destination $AcrobatProStage
+        return [pscustomobject]@{ Ok = $true; Detail = "staged at $AcrobatProSetup (signed by Adobe Inc.)" }
+    } catch {
+        return [pscustomobject]@{ Ok = $false; Detail = "$($_.Exception.Message)" }
+    } finally {
+        foreach ($p in $zip, $tmp) { if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue } }
+    }
 }
 
 function Invoke-WingetInstall {
@@ -269,18 +327,21 @@ if ($SkipInstall) {
 
 Wait-ForWinget
 
+$acrobatModeAtStart = Get-AcrobatMode
+Write-Host "Adobe Acrobat on this machine: $acrobatModeAtStart"
+
 $results = foreach ($app in $Apps) {
     $method = $null
     $uninstallCmd = $null
     $success = $false
     $details = ""
 
-    if ($app.WingetId -eq "Adobe.Acrobat.Reader.64-bit" -and (Test-AdobeAcrobatConflict)) {
-        Write-Host "Full Adobe Acrobat is already installed - it covers everything Reader does, skipping."
+    if ($app.WingetId -eq "Adobe.Acrobat.Reader.64-bit" -and $acrobatModeAtStart -eq 'Paid') {
+        Write-Host "Paid Adobe Acrobat (Pro/Standard) is already installed - leaving Adobe alone."
         $success = $true
-        $method = "skipped (Adobe Acrobat already installed - Reader would conflict)"
+        $method = "skipped (paid Acrobat installed)"
         $uninstallCmd = "n/a"
-        $details = "Adobe's installer refuses to install Reader alongside full Acrobat (product conflict, by Adobe's own design) - Acrobat already provides PDF viewing, so this is intentionally skipped, not a failure."
+        $details = "SCAPackageLevel is 2 or higher, so this is full Acrobat, not Reader. Reader's installer would refuse to run over it anyway (Adobe product conflict), and Acrobat covers PDF viewing."
     } elseif (-not $app.WingetId) {
         # Scoop-only/portable app - no real installer involved at all (see the comment on this
         # app's entry above for why).
@@ -354,6 +415,25 @@ $results = foreach ($app in $Apps) {
         Method    = $method
         Uninstall = $uninstallCmd
         Details   = ($details -replace "\s+", " ").Trim()
+        Timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
+    }
+}
+
+# Stage the full Acrobat installer for a possible Pro user, unless paid Acrobat is already here.
+# Checked again now in case it changed during the run.
+$results = @($results)
+if ((Get-AcrobatMode) -ne 'Paid') {
+    $stage = Save-AcrobatProInstaller
+    if ($stage.Ok) {
+        Write-Host "Acrobat Pro installer: $($stage.Detail)"
+    } else {
+        Write-Warning "Acrobat Pro installer not staged: $($stage.Detail). Reader is unaffected. Run Install-Apps.ps1 again later to retry."
+    }
+    $results += [PSCustomObject]@{
+        App       = "Adobe Acrobat Pro installer (staged, not installed)"
+        Method    = $(if ($stage.Ok) { "staged" } else { "FAILED (warning only)" })
+        Uninstall = "delete $AcrobatProStage"
+        Details   = $stage.Detail
         Timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     }
 }
