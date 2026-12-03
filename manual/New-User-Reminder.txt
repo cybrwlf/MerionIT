@@ -15,7 +15,7 @@
     then open Acrobat and sign in as them.
     Don't use Acrobat's own "Upgrade now", it fails.
     "Files in Use: Windows Explorer": click Ignore.
-    RESTART when setup finishes, always. Skipping it
-    leaves "Upgrading key features" errors.
+    RESTART when setup finishes (finishes the file
+    swaps Explorer was holding).
 
 ======================================================
