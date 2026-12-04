@@ -130,9 +130,9 @@ Get-Content .\sweep-output.txt | Select-String '^RESULT\|' | ForEach-Object {
 would leave the machine with no driver path at all. It reports `ACTION NEEDED` and leaves Windows
 Update available until someone runs `tweaks\vendor-drivers.ps1`.
 
-**It will not touch the AU subkey on Mainline (MIP) machines.** Kaseya patch management owns Windows
-Update there and writes `NoAutoUpdate=1` / `AUOptions=1` itself once the machine is in its Mainline
-group (seen on MIP3004-LT601, 2026-11-03). The list is `$KaseyaPatchedPrefixes` at the top of the
+**It will not touch the AU subkey on Mainline (MIP) or MRM machines.** Kaseya patch management owns
+Windows Update there and writes `NoAutoUpdate=1` / `AUOptions=1` itself once the machine is in its
+group (seen on MIP3004-LT601, 2026-11-03, and MRM8075-LT101, 2026-12-03; MRM confirmed by Ricardo 2026-12-04). The list is `$KaseyaPatchedPrefixes` at the top of the
 script, and `Test-MerionBuild.ps1` carries the same list.
 
 **It will not guess at CPU support.** Intel Core generation 8 and newer is the documented Windows 11

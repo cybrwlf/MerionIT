@@ -40,8 +40,8 @@
        pile up in the pending list and produce a permanent, false "restart required". On every
        other vendor WU is the ONLY driver path and must stay free to offer them.
 
-    EXCEPTION, MAINLINE (MIP): Kaseya patch management owns Windows Update there (confirmed by Ricardo
-       2026-11-03). Seen on MIP3004-LT601: minutes after the machine was moved into its Mainline group,
+    EXCEPTION, MAINLINE (MIP) AND MRM: Kaseya patch management owns Windows Update there (MIP confirmed
+       by Ricardo 2026-11-03, MRM 2026-12-04). Seen on MIP3004-LT601: minutes after the machine was moved into its Mainline group,
        Kaseya wrote NoAutoUpdate=1, AUOptions=1, NoAutoRebootWithLoggedOnUsers=1 and
        AllowMUUpdateService=1 under AU. On those machines the AU subkey is expected and is left alone;
        removing it would fight Kaseya. The prefix list is $KaseyaPatchedPrefixes below.
@@ -105,11 +105,13 @@ param(
 # fleet sweep can prove which version produced a given result - raw.githubusercontent.com caches
 # for several minutes, and a stale copy on one endpoint otherwise looks like a real difference
 # between machines. Cost us a confused round trip on 2026-09-23.
-$ScriptVersion = '2026-11-03.1'
+$ScriptVersion = '2026-12-04.1'
 
 # Companies whose Windows Update is run by Kaseya patch management. Their AU subkey is Kaseya's and
 # is not touched. See EXCEPTION, MAINLINE in the header.
-$KaseyaPatchedPrefixes = @('MIP')
+# MRM added 2026-12-04: Kaseya manages MRM patching now (Ricardo). Seen on MRM8075-LT101: Kaseya wrote
+# the same four AU values 2026-12-03 15:17, minutes after the machine came back online.
+$KaseyaPatchedPrefixes = @('MIP', 'MRM')
 $kaseyaPatched = [bool]($KaseyaPatchedPrefixes | Where-Object { $env:COMPUTERNAME -like "$_*" })
 
 # -ReportOnly wins. A sweep must never install software because someone added a flag they did not

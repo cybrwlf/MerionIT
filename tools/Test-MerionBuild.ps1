@@ -23,7 +23,7 @@
     Ends with: RESULT|<host>|pass=N|warn=N|fail=N|failed=<names>|v=<version>
 #>
 
-$ScriptVersion = '2026-12-03.1'
+$ScriptVersion = '2026-12-04.1'
 function Say($m) { Write-Output $m }
 
 $MerionITRoot = 'C:\MerionIT'
@@ -163,7 +163,7 @@ $wu = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
 $au = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' -ErrorAction SilentlyContinue
 # Kaseya patch management owns Windows Update on these and writes the AU values itself (MIP3004-LT601,
 # 2026-11-03), so they are not a problem there. Keep in step with $KaseyaPatchedPrefixes in that script.
-$KaseyaPatchedPrefixes = @('MIP')
+$KaseyaPatchedPrefixes = @('MIP', 'MRM')
 $kaseyaPatched = [bool]($KaseyaPatchedPrefixes | Where-Object { $env:COMPUTERNAME -like "$_*" })
 $wuProblems = @()
 if (-not $kaseyaPatched) {
