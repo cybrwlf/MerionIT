@@ -66,7 +66,8 @@ param(
     [string]$DcuInstallerSha256,
 
     # Run `dcu-cli /applyUpdates` at the end, which applies driver AND firmware updates including
-    # BIOS. OFF by default as of 2026-09-30. It used to be unconditional, which meant a fleet-wide
+    # BIOS, plus Dell Trusted Device if installed. DCU's other application items (SupportAssist) are
+    # left out on purpose. OFF by default as of 2026-09-30. It used to be unconditional, which meant a fleet-wide
     # driver sweep also flashed BIOS on every Dell unattended. Installing and configuring DCU is a
     # safe thing to do everywhere; applying firmware is a decision per machine.
     [switch]$ApplyUpdates
@@ -566,8 +567,66 @@ if (-not $ApplyUpdates) {
     return
 }
 
-Write-Host "  Scanning and applying Dell updates (this can take a while)..."
-& $dcuCli /applyUpdates -reboot=disable -outputLog=C:\MerionIT\dcu-apply.log 2>&1 |
+# BIOS, firmware and drivers only. An unfiltered /applyUpdates also installs DCU's "application"
+# items, and that list includes the SupportAssist OS Recovery Plugin and Recovery Tools, which would
+# put back what Remove-DellSupportAssist just took off (seen on MIP3005-LT601, 2026-12-15). Dell
+# Trusted Device is an application too and is kept on purpose, so it is updated on its own below.
+#
+# dcu-cli has no per-package switch. This takes the Trusted Device entry from DCU's own scan report
+# and runs that installer, checked for exact size and a valid Dell signature first. Only updates a
+# copy that is already installed. Same steps worked by hand on MIP3005-LT601, 2026-12-15.
+function Update-DellTrustedDevice {
+    $name = 'Dell Trusted Device'
+    $getInstalled = { Get-ItemProperty $uninstallKeys -ErrorAction SilentlyContinue |
+                      Where-Object { $_.DisplayName -eq $name } | Select-Object -First 1 }
+    if (-not (& $getInstalled)) { Write-Host "  $name : not installed, nothing to update."; return }
+
+    # dcu-cli refuses report folders under C:\Windows (exit 107), so not $env:TEMP: that is
+    # C:\Windows\Temp when Kaseya runs this as SYSTEM.
+    $work = 'C:\MerionIT\logs\dcu-scan'
+    $report = Join-Path $work 'DCUApplicableUpdates.xml'
+    $exe = $null
+    try {
+        New-Item -ItemType Directory -Path $work -Force -ErrorAction Stop | Out-Null
+        if (Test-Path $report) { Remove-Item $report -Force -ErrorAction Stop }
+        & $dcuCli /scan -updateType=application "-report=$work" -silent 2>&1 | Out-Null
+        $scanRc = $LASTEXITCODE
+        if ($scanRc -eq 500) { Write-Host "  $name : already current."; return }
+        if ($scanRc -ne 0 -or -not (Test-Path $report)) { throw "DCU scan returned $scanRc, report present: $(Test-Path $report)" }
+
+        [xml]$scan = Get-Content $report -Raw -ErrorAction Stop
+        $update = @($scan.updates.update) | Where-Object { $_.name -eq $name } | Select-Object -First 1
+        if (-not $update) { Write-Host "  $name : already current."; return }
+
+        Write-Host "  $name : updating to $($update.version)..."
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        $ProgressPreference = 'SilentlyContinue'
+        $exe = Join-Path $work (Split-Path $update.file -Leaf)
+        Invoke-WebRequest -UseBasicParsing -Uri "https://downloads.dell.com/$($update.file)" -OutFile $exe -TimeoutSec 900 -ErrorAction Stop
+        $size = (Get-Item $exe).Length
+        if ($size -ne [long]$update.bytes) { throw "download is $size bytes, DCU expects $($update.bytes) - not run" }
+        $sig = Get-AuthenticodeSignature $exe
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Dell') { throw "signature $($sig.Status) - not run" }
+
+        $p = Start-Process $exe -ArgumentList '/s' -Wait -PassThru
+        Write-Host "    installer exit: $($p.ExitCode)   (0 = success, 2 = success, reboot needed)"
+        if ($p.ExitCode -notin 0, 2) { throw "installer exit $($p.ExitCode)" }
+        if ($p.ExitCode -eq 2) { Add-ReminderIfMissing "[ ] Reboot to finish the Dell Trusted Device update" }
+        $now = (& $getInstalled).DisplayVersion
+        if ($p.ExitCode -eq 0 -and (-not $now -or [version]$now -lt [version]$update.version)) { throw "installer reported success but version is '$now'" }
+        Write-Host "    $name is now $now"
+    } catch {
+        # Never blocks the driver updates that follow.
+        Write-Warning "  $name update failed: $($_.Exception.Message)"
+        Add-ReminderIfMissing "[ ] Update Dell Trusted Device in Dell Command Update (skip the SupportAssist items it offers)"
+    } finally {
+        if ($exe -and (Test-Path $exe)) { Remove-Item $exe -Force -ErrorAction SilentlyContinue }
+    }
+}
+Update-DellTrustedDevice
+
+Write-Host "  Scanning and applying Dell BIOS, firmware and driver updates (this can take a while)..."
+& $dcuCli /applyUpdates '-updateType=bios,firmware,driver' -reboot=disable -outputLog=C:\MerionIT\dcu-apply.log 2>&1 |
     Where-Object { $_ -notmatch 'Downloading updates \(' } |
     ForEach-Object { Write-Host "    $_" }
 $rc = $LASTEXITCODE
