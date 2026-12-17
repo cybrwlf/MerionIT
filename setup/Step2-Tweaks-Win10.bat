@@ -28,5 +28,6 @@ ping 127.0.0.1 -n 5 > nul
 rem Provisioning checks its own work - anything still wrong lands in Manual-Steps-Reminder.txt,
 rem which opens on the next line. See the note in Step2-Tweaks-Win11.bat.
 powershell.exe -ExecutionPolicy UnRestricted -File tools\Repair-MerionWindowsUpdate.ps1 -AddToReminder
+powershell.exe -ExecutionPolicy UnRestricted -File tools\Test-MerionClock.ps1 -AddToReminder
 
 notepad.exe "C:\MerionIT\setup\Manual-Steps-Reminder.txt"

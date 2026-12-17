@@ -47,8 +47,9 @@ rem Provisioning checks its own work. The recurring failure across this toolkit 
 rem reporting success without verifying it. Anything still wrong lands in Manual-Steps-Reminder.txt,
 rem which opens in Notepad on the next line - so a machine cannot leave IT with a broken update
 rem policy that nobody saw.
-echo [Step 16 of 16] Verifying Windows Update policy...
+echo [Step 16 of 16] Verifying Windows Update policy and the clock...
 powershell.exe -ExecutionPolicy UnRestricted -File tools\Repair-MerionWindowsUpdate.ps1 -AddToReminder
+powershell.exe -ExecutionPolicy UnRestricted -File tools\Test-MerionClock.ps1 -AddToReminder
 
 echo All steps complete.
 notepad.exe "C:\MerionIT\setup\Manual-Steps-Reminder.txt"
