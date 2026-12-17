@@ -360,6 +360,25 @@ if (-not (Test-Path $dcuCli)) {
         }
     }
 
+    # ---- Dell Update blocks the install -----------------------------------------------------
+    # Dell Update is the consumer sibling of DCU, and the two can't coexist. DCU 5.7.2's installer
+    # checks for it and aborts: MSI 1602, DUP exit 4 (DEP_HARD_ERROR), with this in the DUP log
+    # (C:\ProgramData\Dell\UpdatePackage\Log\Dell-Command-Update-*.txt):
+    #     WARNING: An incompatible product (Dell Update, Dell Command | Update, Dell Update for
+    #     Windows Universal) has been detected ... Please uninstall the incompatible product
+    # Seen 2026-12-17 on MRQ7530-LT601 after a Dell depot repair: the depot reimage installed
+    # Dell Update for Windows Universal 5.5.0, so DCU failed and the machine had no driver tool.
+    # Exact names only (Remove-ProgramByName), so DCU itself is never matched.
+    foreach ($n in 'Dell Update for Windows Universal', 'Dell Update') {
+        if (Get-ItemProperty $uninstallKeys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq $n }) {
+            Write-Host "  $n is installed - it blocks the DCU install (1602). Removing it first..."
+            if (-not (Remove-ProgramByName -Name $n)) {
+                Write-Warning "    $n still present - the DCU install will fail with exit 4."
+                Add-ReminderIfMissing "[ ] Uninstall $n (Settings > Apps), then rerun tweaks\vendor-drivers.ps1 - it blocks Dell Command Update"
+            }
+        }
+    }
+
     # Where the installer comes from, in order (2026-11-12):
     #   1. -DcuInstallerUrl, when given (explicit override, handled further down).
     #   2. A fresh download from Dell's catalog for this model (Get-DcuFromDellCatalog).
