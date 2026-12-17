@@ -556,8 +556,20 @@ Stop-Process -processName: Explorer -force -ErrorAction SilentlyContinue # This 
 Sleep 5 # Wait 5 Seconds
 #Start-Process -processName: Explorer  #Explorer typically restarts automatically after being stopped.
 
-Write-Host "Setting BIOS time to UTC..."
-Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\TimeZoneInformation" -Name "RealTimeIsUniversal" -Type DWord -Value 1 -ErrorAction SilentlyContinue
+# "Setting BIOS time to UTC" (RealTimeIsUniversal=1, inherited from winutil) was removed 2026-12-17.
+# It's a Linux dual-boot tweak. It tells Windows the hardware clock is UTC, but Dell firmware keeps
+# local time, and on the Dell Pro 16 Plus Windows can't write the hardware clock at all (HAL 20/21,
+# "ACPI Time and Alarm Device method failed"). Result on MRQ7530-LT601: the clock came up 5 hours
+# slow after every reboot until a time sync. Now it's actively cleared, so a machine built with the
+# old line gets fixed when this runs again.
+if ((Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\TimeZoneInformation" -Name "RealTimeIsUniversal" -ErrorAction SilentlyContinue).RealTimeIsUniversal) {
+    Write-Host "Clearing RealTimeIsUniversal (hardware clock is local time on Windows PCs)..."
+    Remove-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\TimeZoneInformation" -Name "RealTimeIsUniversal" -ErrorAction SilentlyContinue
+    # On a PC where Windows DID manage to write UTC into the hardware clock, it now reads that as local
+    # time (5 h fast) until a sync. Sync now, so Windows writes local time back to the hardware clock.
+    Start-Service w32time -ErrorAction SilentlyContinue
+    w32tm /resync /force | Out-Null
+}
 
 Write-Host "Adjusting visual effects for performance..."
 Set-ItemProperty -Path "HKCU:\Control Panel\Desktop" -Name "DragFullWindows" -Type String -Value 0 -ErrorAction SilentlyContinue
