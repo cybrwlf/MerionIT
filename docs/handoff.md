@@ -37,7 +37,7 @@ All on `master` of `cybrwlf/MerionIT`, each pushed after approval:
 
 ## Deferred + open questions
 - Deferred: run the flow end to end from `C:\MerionIT` on the bench machine (`Update-Scripts.bat`, then `Add-User.bat <name>`, then sign in). It has never run that way; the bench machine's `C:\MerionIT` predates the feature.
-- Deferred: wire `Set-DefaultUserProfile-*.ps1` into Step 2 of full setup. Without it, new builds are not seeded.
+- Done 2026-12-17: `Set-DefaultUserProfile-*.ps1` is step 16 of Step 2 (Win11 and Win10).
 - Deferred: remove the `SetWallpaper` line from the unattended-install `UserOnce.ps1`. It is a Windows deployment file outside the repo.
 - Deferred: add `-UseBasicParsing` to the download in `bootstrap.ps1` (Kaseya convention; works today because the zip goes straight to a file).
 - Deferred: the `-UserName` mode of `Set-DefaultUserProfile` has never been run against a real existing profile; only its report-only checks and guards were tested. The update does not apply the BGInfo repair to existing machines.

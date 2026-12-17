@@ -42,7 +42,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$ScriptVersion = '2026-10-16.3'
+$ScriptVersion = '2026-12-17.1'
 $MerionRoot = Split-Path $PSScriptRoot -Parent
 $logDir = Join-Path $MerionRoot 'logs'
 New-Item -ItemType Directory -Path $logDir -Force -ErrorAction SilentlyContinue | Out-Null
@@ -152,7 +152,12 @@ $hun = @(Get-Service | Where-Object { $_.DisplayName -like 'Huntress*' })
 if ($hun | Where-Object { $_.Status -eq 'Running' }) { Say 'OK    Huntress is running.' }
 else { Say 'INFO  Huntress service not found running (not installed here, or stopped).' }
 
-if (Test-Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU') {
+# Kaseya patch management writes the AU key itself on these. Keep in step with $KaseyaPatchedPrefixes
+# in tools\Repair-MerionWindowsUpdate.ps1 (MRQ added 2026-12-17).
+$kaseyaPatched = [bool](@('MIP', 'MRM', 'MRQ') | Where-Object { $env:COMPUTERNAME -like "$_*" })
+if ($kaseyaPatched) {
+    Say "OK    Windows Update AU policy is Kaseya's on this machine (present: $(Test-Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'))."
+} elseif (Test-Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU') {
     Warn 'Windows Update policy key (AU) is present. The old provisioning disabled updates; see tools\Repair-MerionWindowsUpdate.ps1 -ReportOnly.'
 } else { Say 'OK    No Windows Update AU policy key.' }
 

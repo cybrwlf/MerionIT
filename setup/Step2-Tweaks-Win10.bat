@@ -27,6 +27,17 @@ ping 127.0.0.1 -n 5 > nul
 
 rem Provisioning checks its own work - anything still wrong lands in Manual-Steps-Reminder.txt,
 rem which opens on the next line. See the note in Step2-Tweaks-Win11.bat.
+rem Seed the Default profile so every account created after setup (the MRQ named user from Step 1,
+rem MRM's TempUser, anyone added later) starts with the Merion Start menu, taskbar pins, settings and
+rem the first-sign-in checklist. Add-User.bat and Reset-ForNewUser already did this; a plain Setup.bat
+rem build did not, so MRQ7530-LT601's PNoon got plain Windows (2026-12-17). Safe to repeat.
+set "SEED="
+for /f "delims=" %%F in ('dir /b /o:n "tweaks\Set-DefaultUserProfile-*.ps1" 2^>nul') do set "SEED=tweaks\%%F"
+if defined SEED (
+    powershell.exe -ExecutionPolicy UnRestricted -File "%SEED%"
+) else (
+    echo WARNING: tweaks\Set-DefaultUserProfile-*.ps1 not found - new accounts will get plain Windows. Run Update-Scripts.bat.
+)
 powershell.exe -ExecutionPolicy UnRestricted -File tools\Repair-MerionWindowsUpdate.ps1 -AddToReminder
 powershell.exe -ExecutionPolicy UnRestricted -File tools\Test-MerionClock.ps1 -AddToReminder
 
