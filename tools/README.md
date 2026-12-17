@@ -11,7 +11,7 @@ needs a user profile.
 |---|---|
 | `Repair-MerionWindowsUpdate.ps1` | Auditing or fixing Windows Update policy. Safe fleet-wide. |
 | `Diag-WindowsUpdate.ps1` | One machine is stuck in an update loop. **Not** a fleet tool. |
-| `Test-MerionBuild.ps1` | A build just finished and you want PASS/WARN/FAIL for everything setup should have done (name, Office, BGInfo, apps, Dell, Windows Update, Kaseya). Changes nothing. Exit `2` on any FAIL, ends with a `RESULT\|` line. |
+| `Test-MerionBuild.ps1` | A build just finished and you want PASS/WARN/FAIL for everything setup should have done (name, Office, BGInfo, apps, Dell, Windows Update, Kaseya, Windows Firewall on for every profile). Changes nothing. Exit `2` on any FAIL, ends with a `RESULT\|` line. |
 | `Test-MerionClock.ps1` | Checking a PC's clock against internet time (HTTPS Date headers, so it works where NTP is blocked). Off by more than 2 minutes: resyncs, then sets it from the HTTPS reference if needed. Also checks w32time and flags a whole-hour jump right after the last boot (hardware clock read in the wrong format). Never touches `RealTimeIsUniversal`. Runs at the end of every Step2. `-ReportOnly` changes nothing. Safe fleet-wide. Exit `2` if still off or a human is needed, ends with a `RESULT\|` line. |
 | `Set-MerionStandards.ps1` | Bringing an already-built machine up to the current provisioning standards (Location allowed, Calendar app removed) for every user, without re-running setup. Safe fleet-wide. |
 

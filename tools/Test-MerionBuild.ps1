@@ -14,7 +14,8 @@
 
     Checks: name, setup markers, secrets file gone, Office (en-us only), BGInfo, apps from
     Install-Apps.ps1, Acrobat Pro installer staged (or paid Acrobat installed), Dell (DCU working, Optimizer / SupportAssist gone), Windows Update policy,
-    Kaseya agent health, pending reboot, open lines in Manual-Steps-Reminder.txt.
+    Kaseya agent health, Windows Firewall on for every profile, pending reboot, open lines in
+    Manual-Steps-Reminder.txt.
 
 .NOTES
     Write-Output only, needs no user and no internet, so it is safe through Kaseya as SYSTEM.
@@ -23,7 +24,7 @@
     Ends with: RESULT|<host>|pass=N|warn=N|fail=N|failed=<names>|v=<version>
 #>
 
-$ScriptVersion = '2026-12-04.1'
+$ScriptVersion = '2026-12-17.1'
 function Say($m) { Write-Output $m }
 
 $MerionITRoot = 'C:\MerionIT'
@@ -199,6 +200,24 @@ if (-not $agentServices) {
     } else {
         Add-Result 'kaseya' 'PASS' 'services running, AgentMon running, connected'
     }
+}
+
+# --- Windows Firewall ---
+# Added 2026-12-17: MRQ7530-LT601 came back from Dell's depot with the firewall OFF on all three
+# profiles (switched off over WMI by Dell's test account on 12/14). Nothing in setup turns it off or
+# on, so nothing caught it. It must be on for Domain, Private and Public, with its service running.
+$fwProblems = @()
+$fwSvc = Get-Service mpssvc -ErrorAction SilentlyContinue
+if (-not $fwSvc -or $fwSvc.Status -ne 'Running') { $fwProblems += "Windows Defender Firewall service is $(if ($fwSvc) { $fwSvc.Status } else { 'missing' })" }
+$fwOff = @(Get-NetFirewallProfile -ErrorAction SilentlyContinue | Where-Object { -not $_.Enabled } | ForEach-Object Name)
+if ($fwOff) { $fwProblems += "OFF for: $($fwOff -join ', ')" }
+# A policy can switch it off under the local setting, and Get-NetFirewallProfile shows only the local store.
+$fwPolicyOff = @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object { -not $_.Enabled } | ForEach-Object Name)
+if ($fwPolicyOff -and -not $fwOff) { $fwProblems += "OFF by policy for: $($fwPolicyOff -join ', ')" }
+if ($fwProblems) {
+    Add-Result 'firewall' 'FAIL' "$($fwProblems -join '; ') - turn it on: Set-NetFirewallProfile -Profile Domain,Private,Public -Enabled True"
+} else {
+    Add-Result 'firewall' 'PASS' 'on for Domain, Private and Public'
 }
 
 # --- Pending reboot and open reminder lines (WARN only) ---
