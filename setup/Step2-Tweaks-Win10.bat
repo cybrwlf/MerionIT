@@ -38,6 +38,8 @@ if defined SEED (
 ) else (
     echo WARNING: tweaks\Set-DefaultUserProfile-*.ps1 not found - new accounts will get plain Windows. Run Update-Scripts.bat.
 )
+rem Chrome as default browser (next sign-in). Undo for one PC: tools\Remove-ChromeDefaultBrowser.ps1.
+powershell.exe -ExecutionPolicy UnRestricted -File tools\Set-ChromeDefaultBrowser.ps1
 powershell.exe -ExecutionPolicy UnRestricted -File tools\Repair-MerionWindowsUpdate.ps1 -AddToReminder
 powershell.exe -ExecutionPolicy UnRestricted -File tools\Test-MerionClock.ps1 -AddToReminder
 
