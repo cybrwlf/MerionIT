@@ -181,9 +181,6 @@ Add-Setting $cpd 'ScreenSaveActive' String '1'
 Add-Setting $cpd 'SCRNSAVE.EXE' String 'Ribbons.scr'
 Add-Setting $cpd 'ScreenSaveTimeOut' DWord 300
 
-# Outlook: no bottom navigation bar
-Add-Setting 'Software\Microsoft\Office\16.0\Common\ExperimentEcs\Overrides' 'Microsoft.Office.Outlook.Hub.HubBar' String 'false'
-
 # Marker, so a profile can be told apart from one built before this existed
 Add-Setting 'Software\MerionIT' 'DefaultSeedVersion' String $ScriptVersion
 

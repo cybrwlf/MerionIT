@@ -668,26 +668,5 @@ if (Test-Path $uxPath) {
     }
 }
 
-Write-Host "-- Outlook Bottom NavPane ---"
-# This section targets Office 2016 (version 16.0).
-# The tweak might not apply to newer Office versions.
-$KeyPath = "HKCU:\Software\Microsoft\Office\16.0\Common\ExperimentEcs\Overrides"
-$ValueName = "Microsoft.Office.Outlook.Hub.HubBar"
-$ValueData = "false"
-try {
-    # Attempt to get the property first to see if it exists
-    Get-ItemProperty -Path $KeyPath -Name $ValueName -ErrorAction Stop
-    Set-ItemProperty -Path $KeyPath -Name $ValueName -Value $ValueData -Force -ErrorAction SilentlyContinue
-}
-catch [System.Management.Automation.ItemNotFoundException] {
-    # If key/property not found, create them
-    New-Item -Path $KeyPath -Force | Out-Null # Ensure parent key exists
-    New-ItemProperty -Path $KeyPath -Name $ValueName -Value $ValueData -Force -ErrorAction SilentlyContinue
-}
-catch {
-    # Generic catch for other errors, attempting to create with a string type
-    New-ItemProperty -Path $KeyPath -Name $ValueName -Value $ValueData -Type String -Force -ErrorAction SilentlyContinue
-}
-
 # Stop transcript at the end of the script
 Stop-Transcript

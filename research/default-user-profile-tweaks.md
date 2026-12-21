@@ -16,7 +16,16 @@ The run log had already said so without anyone reading it —
 
 Affected steps: 1, 3, 7, 8, 9, 10, 11, 12, plus the `HKCU` portion of step 2
 (`basic10-11stuff.ps1`: notification center, toast notifications, classic right-click menu,
-Explorer opens to This PC, known file extensions, Task View / People icons, Outlook nav bar).
+Explorer opens to This PC, known file extensions, Task View / People icons).
+
+Outlook app bar: removed from both scripts 2026-12-21, so new users get Microsoft's default (bar on
+the left). The scripts used to set `HKCU\Software\Microsoft\Office\16.0\Common\ExperimentEcs\Overrides`
+`Microsoft.Office.Outlook.Hub.HubBar` = `false` (String), which forces the bar to the bottom and
+overrides File > Options > Advanced > "Show Apps in Outlook". It is an undocumented experiment flag,
+so Microsoft can stop honoring it. Per user, on request only: `reg\Outlook-AppBar-Bottom.reg` sets
+`false` (bottom), `reg\Outlook-AppBar-Left.reg` deletes the value (left). Double-click as that user,
+then fully close and reopen Outlook. Profiles seeded before 2026-12-21 (and the
+Default hive on machines set up before then) still carry `false`.
 
 This is not specific to one machine. It has been true of every machine where a named account was
 added after the tweak stage, which is the normal Merion workflow.
