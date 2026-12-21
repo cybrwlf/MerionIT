@@ -6,7 +6,9 @@
 *.cmd text eol=crlf
 *.ps1 text eol=crlf
 *.psd1 text eol=crlf
-*.reg text eol=crlf
+# .reg files are UTF-16 (regedit's own format). Never convert line endings: Git sees 0A 00 as a bare LF
+# and inserts a 0D byte, which garbles every line after it. Found 2026-12-21; store and check out as-is.
+*.reg -text
 
 # Binary layout files (tweaks\start-layout). Never touch their bytes.
 *.bin binary
